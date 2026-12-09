@@ -1,65 +1,143 @@
 const URL = "https://qmpqeeiiizbxxemqkjpw.supabase.co";
 const KEY = "sb_publishable_gePMVQaTeziQZ0zDzF-yMQ_ZN4Bkc32";
-const lista = document.getElementById("lista");
-const msg = document.getElementById("mensagem");
-const btn = document.getElementById("salvar-btn");
-document.getElementById("ano").textContent = new Date().getFullYear();
 
-function moeda(v) {
-  if (v === null || v === undefined || v === "") return "Consulte o preço";
-  return Number(v).toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
+
+// CADASTRAR PRODUTO NO SUPABASE
+document.getElementById("formProduto").addEventListener("submit", salvar);
+
+async function salvar(evento) {
+    evento.preventDefault();
+
+    const nome = document.getElementById("nome").value.trim();
+    const preco = document.getElementById("preco").value;
+    const descricao = document.getElementById("descricao").value.trim();
+    const imagem = document.getElementById("imagem").value.trim();
+    const mensagem = document.getElementById("mensagem");
+    const botao = document.getElementById("btnSalvar");
+
+    if (!nome || preco === "" || Number(preco) < 0) {
+        mensagem.textContent = "Informe o nome e um preço válido.";
+        return;
+    }
+
+    // Os nomes abaixo correspondem às colunas da tabela public.produtos:
+    // nome, preco, descricao e imagem.
+    const novoProduto = {
+        nome: nome,
+        preco: Number(preco),
+        descricao: descricao || null,
+        imagem: imagem || null
+    };
+
+    botao.disabled = true;
+    botao.textContent = "Salvando...";
+    mensagem.textContent = "";
+
+    try {
+        const resposta = await fetch(URL + "/rest/v1/produtos", {
+            method: "POST",
+            headers: {
+                "apikey": KEY,
+                "Authorization": "Bearer " + KEY,
+                "Content-Type": "application/json",
+                "Prefer": "return=representation"
+            },
+            body: JSON.stringify(novoProduto)
+        });
+
+        if (!resposta.ok) {
+            const erro = await resposta.text();
+            throw new Error(erro || "Erro ao cadastrar produto.");
+        }
+
+        mensagem.textContent = "Produto cadastrado com sucesso!";
+        document.getElementById("formProduto").reset();
+        await listarProdutos();
+    } catch (erro) {
+        mensagem.textContent = "Não foi possível cadastrar o produto. Verifique os dados e as permissões do Supabase.";
+        console.error("Erro ao salvar produto:", erro);
+    } finally {
+        botao.disabled = false;
+        botao.textContent = "Salvar produto";
+    }
 }
-function mostrar(produtos) {
-  lista.replaceChildren();
-  document.getElementById("contagem").textContent = produtos.length + (produtos.length === 1 ? " produto" : " produtos");
-  if (!produtos.length) {
-    const vazio = document.createElement("div"); vazio.className = "empty";
-    vazio.textContent = "Sua vitrine começa aqui. Adicione seu primeiro produto no formulário abaixo.";
-    lista.appendChild(vazio); return;
-  }
-  produtos.forEach(p => {
-    const card = document.createElement("article"); card.className = "product";
-    const foto = document.createElement("div"); foto.className = "photo";
-    if (p.imagem_url) {
-      const img = document.createElement("img"); img.src = p.imagem_url; img.alt = p.nome || "Produto"; img.loading = "lazy";
-      img.onerror = () => { foto.replaceChildren(); const ph = document.createElement("div"); ph.className = "placeholder"; ph.textContent = "◇"; foto.appendChild(ph); };
-      foto.appendChild(img);
-    } else { const ph = document.createElement("div"); ph.className = "placeholder"; ph.textContent = "◇"; foto.appendChild(ph); }
-    const info = document.createElement("div"); info.className = "info";
-    const top = document.createElement("div"); top.className = "top";
-    const nome = document.createElement("h3"); nome.textContent = p.nome || "Produto";
-    const preco = document.createElement("span"); preco.className = "price"; preco.textContent = moeda(p.preco);
-    top.append(nome, preco);
-    const desc = document.createElement("p"); desc.className = "desc"; desc.textContent = p.descricao || "Detalhes deste produto em breve.";
-    info.append(top, desc); card.append(foto, info); lista.appendChild(card);
-  });
+
+// CRIAR UM CARD PARA CADA PRODUTO
+function criarCard(produto) {
+    const card = document.createElement("article");
+    card.className = "produto-card";
+
+    if (produto.imagem) {
+        const imagem = document.createElement("img");
+        imagem.className = "produto-imagem";
+        imagem.src = produto.imagem;
+        imagem.alt = produto.nome || "Imagem do produto";
+        imagem.loading = "lazy";
+        imagem.onerror = () => {
+            imagem.remove();
+        };
+        card.appendChild(imagem);
+    }
+
+    const conteudo = document.createElement("div");
+    conteudo.className = "produto-conteudo";
+
+    const identificacao = document.createElement("span");
+    identificacao.className = "produto-id";
+    identificacao.textContent = `Produto #${produto.id}`;
+
+    const nome = document.createElement("h3");
+    nome.className = "produto-nome";
+    nome.textContent = produto.nome || "Produto sem nome";
+
+    const descricao = document.createElement("p");
+    descricao.className = "produto-descricao";
+    descricao.textContent = produto.descricao || "Sem descrição cadastrada.";
+
+    const preco = document.createElement("p");
+    preco.className = "produto-preco";
+    const valor = Number(produto.preco);
+    preco.textContent = produto.preco !== null && produto.preco !== undefined && produto.preco !== ""
+        ? valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+        : "Preço não informado";
+
+    conteudo.append(identificacao, nome, descricao, preco);
+    card.appendChild(conteudo);
+    return card;
 }
+
+// LISTAR PRODUTOS DO SUPABASE
 async function listarProdutos() {
-  try {
-    const r = await fetch(URL + "/rest/v1/produtos?select=id,nome,preco,imagem_url,descricao&order=id.desc", {headers:{"apikey":KEY,"Authorization":"Bearer "+KEY}});
-    if (!r.ok) throw new Error("Falha ao carregar produtos");
-    mostrar(await r.json());
-  } catch(e) {
-    lista.textContent = "Não foi possível carregar os produtos. Verifique a conexão com o banco de dados.";
-    document.getElementById("contagem").textContent = "Vitrine";
-    console.error(e);
-  }
+    const lista = document.getElementById("lista");
+    lista.innerHTML = '<p class="estado-lista">Carregando produtos...</p>';
+
+    try {
+        const resposta = await fetch(URL + "/rest/v1/produtos?select=*&order=id.desc", {
+            method: "GET",
+            headers: {
+                "apikey": KEY,
+                "Authorization": "Bearer " + KEY
+            }
+        });
+
+        if (!resposta.ok) {
+            throw new Error("Erro ao buscar produtos: " + resposta.status);
+        }
+
+        const produtos = await resposta.json();
+        lista.innerHTML = "";
+
+        if (produtos.length === 0) {
+            lista.innerHTML = '<p class="estado-lista">Nenhum produto cadastrado ainda.</p>';
+            return;
+        }
+
+        produtos.forEach(produto => lista.appendChild(criarCard(produto)));
+    } catch (erro) {
+        lista.innerHTML = '<p class="estado-lista">Não foi possível carregar os produtos.</p>';
+        console.error(erro);
+    }
 }
-document.getElementById("produto-form").addEventListener("submit", async e => {
-  e.preventDefault(); msg.textContent = ""; btn.disabled = true; btn.textContent = "Salvando…";
-  const nome = document.getElementById("nome").value.trim();
-  const rawPreco = document.getElementById("preco").value;
-  const imagem_url = document.getElementById("imagem_url").value.trim();
-  const descricao = document.getElementById("descricao").value.trim();
-  if (!nome) { msg.textContent = "Informe o nome do produto."; btn.disabled = false; btn.textContent = "Adicionar produto"; return; }
-  try {
-    const r = await fetch(URL + "/rest/v1/produtos", {
-      method:"POST", headers:{"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json","Prefer":"return=minimal"},
-      body:JSON.stringify({nome,preco:rawPreco === "" ? null : Number(rawPreco),imagem_url:imagem_url || null,descricao:descricao || null})
-    });
-    if (!r.ok) throw new Error("Não foi possível salvar. Confira as permissões do banco de dados.");
-    e.target.reset(); msg.textContent = "Produto adicionado à vitrine."; await listarProdutos();
-  } catch(err) { msg.textContent = err.message; }
-  finally { btn.disabled = false; btn.textContent = "Adicionar produto"; }
-});
+
+// CARREGAR PRODUTOS QUANDO A PÁGINA ABRIR
 listarProdutos();
